@@ -4,7 +4,7 @@
  * player's own headset; the room checks tags, fruit and checkpoints against reported positions.
  */
 import { makeRng } from './rng.js';
-import { getMap, MAPS } from './maps/index.js';
+import { getMap } from './maps/index.js';
 import { buildRoutes, nextHop, arc, arcUp } from './routes.js';
 import { CATALOG, cleanLook } from './items.js';
 
@@ -45,7 +45,6 @@ export class Sim {
       case 'pose': if (!Array.isArray(m.h) || m.h.length < 3 || !ok(...m.h.slice(0, 3))) return; p.pos.x = m.h[0]; p.pos.y = m.h[1]; p.pos.z = m.h[2]; p.L = Array.isArray(m.L) && ok(...m.L) ? m.L : p.L; p.R = Array.isArray(m.R) && ok(...m.R) ? m.R : p.R; p.pose = { h: m.h.slice(0, 3), q: m.q, L: p.L, R: p.R, g: m.g, e: m.e, v: m.v }; return;
       case 'look': p.look = cleanLook(m.look); this.emit('look', { id, look: p.look }); return;
       case 'mode': if (this.phase === 'play' || this.phase === 'ready' || !MODES.some((o) => o.id === m.v)) return; this.mode = m.v; this.emit('mode', { v: m.v, by: p.name }); return;
-      case 'map': if (this.phase === 'play' || this.phase === 'ready' || !MAPS.some((o) => o.id === m.v) || m.v === this.mapId) return; this.load(m.v); this.phase = 'free'; for (const q of this.players.values()) { this.setRole(q, 'free'); q.course = q.power = null; const s = this.map.nest.spawns[q.slot % 10]; q.pos = { x: s[0], y: s[1], z: s[2] }; if (q.bot) this.placeBot(q); } this.emit('map', { ...this.info(), by: p.name }); return;
       case 'bots': if (Number.isInteger(m.v) && m.v >= 0 && m.v <= 6) { this.wantBots = m.v; this.fillBots(); this.emit('bots', { v: m.v }); } return;
       case 'start': if (this.mode === 'free' || this.phase === 'play' || this.phase === 'ready') return; if (this.mode !== 'race' && this.players.size < 2) { this.wantBots = Math.max(3, this.wantBots); this.fillBots(); this.emit('bots', { v: this.wantBots }); } this.phase = 'ready'; this.timer = 4; this.emit('ready', { mode: this.mode, t: 4 }); return;
       case 'stop': if (this.phase === 'play') this.finish('Called off'); return;
@@ -99,7 +98,7 @@ export class Sim {
   pickHop(b) {
     const g = this.routes, r = this.rng, here = g.P[b.at], opts = g.L[b.at]; if (!opts.length) { this.placeBot(b); return null; } const others = [...this.players.values()].filter((p) => p !== b), role = b.role, near = (l) => l.reduce((a, p) => (!a || d3(p.pos, here) < d3(a.pos, here) ? p : a), null), node = (p) => { let k = b.at, bd = 1e9; for (const i of g.good) { const d = d3(g.P[i], p); if (d < bd) { bd = d; k = i; } } return k; };
     if (this.phase === 'play') {
-      if (role === 'infected' || role === 'it' || role === 'seeker') { if (role === 'seeker' && this.hiding > 0) return null; let prey = others.filter((p) => p.role !== role && this.time > p.immune); if (role === 'seeker') prey = prey.filter((p) => d3(p.pos, here) < 13 && this.map.tri.clear(here, p.pos)); const q = near(prey); if (q) return nextHop(g, b.at, node(q.pos), r.int(0, 5)); }
+      if (role === 'infected' || role === 'it' || role === 'seeker') { if (role === 'seeker' && this.hiding > 0) return null; let prey = others.filter((p) => p.role !== role && this.time > p.immune); if (role === 'seeker') prey = prey.filter((p) => d3(p.pos, here) < 13 && this.map.tri.clear(here, p.pos)); for (const q of prey.sort((x, y) => d3(x.pos, here) - d3(y.pos, here))) { const t = node(q.pos); if (t !== b.at) return nextHop(g, b.at, t, r.int(0, 5)); } if (prey.length) return r.pick(opts); /* as close as the route goes: try from another angle */ }
       else if (role === 'runner' || role === 'hider') { const bad = { panic: 'infected', tag: 'it', hide: 'seeker' }[this.mode], q = near(others.filter((p) => p.role === bad)); if (role === 'hider' && this.hiding <= 0 && (!q || d3(q.pos, here) > 6.5)) return null; if (q && d3(q.pos, here) < 26) return opts.reduce((a, i) => { const s = d3(g.P[i], q.pos) + r.range(0, 4); return s > a[1] ? [i, s] : a; }, [opts[0], -1])[0]; }
       else if (role === 'racer') { const c = this.map.courses[0].pts[b.course ? b.course.i : 0]; const t = node(c); if (t !== b.at && !r.chance(0.12)) return nextHop(g, b.at, t); }
     }

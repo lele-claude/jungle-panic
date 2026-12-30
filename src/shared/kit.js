@@ -156,7 +156,9 @@ export class Kit {
 
   finish(info) {
     const tri = new TriWorld(Float32Array.from(this.cp), Uint32Array.from(this.ci), Uint8Array.from(this.cs), Uint8Array.from(this.cg)); const W = this.waters, L = this.lifts;
-    return { ...info, kit: this, tri, vines: this.vines, waters: W, lifts: L, fruits: this.fruits, beetles: this.beetles, secrets: this.secrets, courses: this.courses, drums: this.drums, doors: this.doors, nest: this.nestInfo, perches: this.perches, lights: this.lights,
+    // Nothing collectable may end up inside scenery: lift it until it is free.
+    const free = (l, r) => { for (const p of l) for (let i = 0; i < 20 && tri.resolve({ x: p.x, y: p.y, z: p.z }, r); i++) p.y += 0.25; }; free(this.fruits, 0.14); free(this.beetles, 0.05); for (const c of this.courses) free(c.pts, 0.22);
+    return { ...info, kit: this, tri, vines: this.vines, waters: W, lifts: L, fruits: this.fruits, beetles: this.beetles, secrets: this.secrets, courses: this.courses, drums: this.drums, doors: this.doors, nest: this.nestInfo, portals: this.portals || [], perches: this.perches, lights: this.lights,
       waterAt: (x, z, y = 0) => { let b = -1e9; for (const w of W) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && y < w.y + 1.2 && y > w.y - 14) b = Math.max(b, w.y); return b; },
       liftAt: (p) => { for (const l of L) { const h = p.y - l.y; if (h > -0.5 && h < l.h && Math.hypot(p.x - l.x, p.z - l.z) < l.r) return l.power * Math.min(1, (l.h - h) / 2.5); } return 0; } };
   }

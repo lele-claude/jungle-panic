@@ -11,7 +11,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Sim, MAX_PLAYERS } from '../src/shared/sim.js';
+import { MAX_PLAYERS } from '../src/shared/sim.js';
+import { Room } from '../src/shared/room.js';
+import { getMap } from '../src/shared/maps/index.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
@@ -30,16 +32,17 @@ function serve(req, res) {
 }
 
 const rooms = new Map();
-class Room {
+getMap.keep = 4; // every room shares the four built maps
+class Table {
   constructor(code, open) {
     this.code = code; this.open = open; this.clients = new Map();
-    this.sim = new Sim((e, d, to) => { const s = JSON.stringify({ e, d }); for (const [id, ws] of this.clients) if (!to || to === id) send(ws, s); }, { map: 'jungle', bots: open ? 2 : 0 });
+    this.room = new Room((to, e, d) => { const ws = this.clients.get(to); if (ws) send(ws, JSON.stringify({ e, d })); }, { code, bots: open ? 2 : 0 });
     this.last = performance.now(); this.timer = setInterval(() => this.tick(), 1000 / HZ);
   }
   tick() {
     const now = performance.now(), dt = Math.min(0.2, (now - this.last) / 1000); this.last = now;
-    try { this.sim.tick(dt); } catch (e) { console.error(`room ${this.code}`, e); }
-    const s = JSON.stringify({ s: this.sim.snapshot() }); for (const ws of this.clients.values()) if (ws.bufferedAmount < 65536) send(ws, s);
+    try { this.room.tick(dt); } catch (e) { console.error(`room ${this.code}`, e); }
+    for (const { ids, s } of this.room.snapshots()) { const t = JSON.stringify({ s }); for (const id of ids) { const ws = this.clients.get(id); if (ws && ws.bufferedAmount < 65536) send(ws, t); } }
   }
   close() { clearInterval(this.timer); rooms.delete(this.code); }
 }
@@ -59,15 +62,14 @@ wss.on('connection', (ws) => {
     if (!room) {
       if (m.t !== 'hello') return; const no = (why) => { send(ws, JSON.stringify({ e: 'refused', d: { why } })); };
       const code = String(m.room || '').toUpperCase();
-      if (code) { room = rooms.get(code); if (!room) return no(`There is no room called ${code.slice(0, 4)}.`); if (room.sim.humans().length >= MAX_PLAYERS) { room = null; return no('That room is full.'); } }
-      else { if (m.quick) room = [...rooms.values()].filter((r) => r.open && r.sim.humans().length < MAX_PLAYERS).sort((a, b) => b.sim.humans().length - a.sim.humans().length)[0] || null; // quick play fills the busiest open room
-        if (!room) { if (rooms.size >= MAX_ROOMS) return no('The server is full.'); room = new Room(newCode(), !!m.quick); rooms.set(room.code, room); } }
-      room.sim.add(id, m.name, m.look); room.clients.set(id, ws); send(ws, JSON.stringify({ e: 'welcome', d: { id, room: room.code, ...room.sim.info() } })); return;
+      if (code) { room = rooms.get(code); if (!room) return no(`There is no room called ${code.slice(0, 4)}.`); if (room.room.size >= MAX_PLAYERS) { room = null; return no('That room is full.'); } }
+      else { if (m.quick) room = [...rooms.values()].filter((r) => r.open && r.room.size < MAX_PLAYERS).sort((a, b) => b.room.size - a.room.size)[0] || null; // quick play fills the busiest open room
+        if (!room) { if (rooms.size >= MAX_ROOMS) return no('The server is full.'); room = new Table(newCode(), !!m.quick); rooms.set(room.code, room); } }
+      room.clients.set(id, ws); room.room.join(id, m); return;
     }
-    if (m.t === 'sig') { const to = room.clients.get(m.to); if (to) send(to, JSON.stringify({ e: 'sig', d: { from: id, d: m.d } })); return; }
-    try { room.sim.input(id, m); } catch (e) { console.error('input', m.t, e); }
+    try { room.room.input(id, m); } catch (e) { console.error('input', m.t, e); }
   });
-  ws.on('close', () => { clearInterval(refill); if (!room) return; room.clients.delete(id); room.sim.remove(id); if (!room.clients.size) room.close(); });
+  ws.on('close', () => { clearInterval(refill); if (!room) return; room.clients.delete(id); room.room.leave(id); if (!room.clients.size) room.close(); });
 });
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
 const PORT = +process.env.PORT || 8080;

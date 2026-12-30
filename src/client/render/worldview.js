@@ -1,6 +1,6 @@
 /** Builds a map's meshes: baked light, chunks, water, falls, beams, glows, vines, fruit, rings, doors. */
 import * as THREE from 'three';
-import { U, paintMaterial, depthMat, skyMat, waterMat, fallMat, glowMat, beamMat, vineMat } from './shaders.js';
+import { U, paintMaterial, depthMat, skyMat, waterMat, fallMat, glowMat, beamMat, vineMat, gateMat } from './shaders.js';
 import { Kit, rgb } from '../../shared/kit.js';
 import { FRUITS } from '../../shared/sim.js';
 
@@ -32,7 +32,7 @@ export class WorldView {
     if (this.group) { this.root.remove(this.group); this.group.traverse((o) => { o.geometry?.dispose(); }); } this.map = map; const G = (this.group = new THREE.Group()), k = map.kit, s = map.sky, C = (u, h, m = 1) => U[u].value.set(h).multiplyScalar(m); C('uTop', s.top); C('uMid', s.mid); C('uLow', s.low); C('uSunC', s.sun, s.sunI); C('uSky', s.amb, s.ambI); C('uGround', s.ground, s.ambI * 0.75); C('uFog', s.fog); C('uFogSun', s.sun); U.uFogR.value.set(s.fogNear, s.fogFar); U.uSun.value.set(...s.dir).normalize(); U.uIndoor.value = map.indoor ? 1 : 0; U.uWaterY.value = map.waters.length ? Math.max(...map.waters.map((w) => (w.murky ? -99 : w.y < 5 ? w.y : -99))) : -99;
     progress?.('Letting the light in', 0.2); await wait(); const { lit, probe } = bake(map); this.probe = probe;
     progress?.('Planting', 0.6); await wait(); this.chunks(k, lit, G); await wait();
-    this.waterfalls(map, G); this.glows(map, G); this.vineMesh(map, G); this.pickups(map, G); this.doorsAndPlates(map, G); if (!map.indoor) this.beams(map, G); this.root.add(G); progress?.('Casting shadows', 0.85); await wait(); if (!map.indoor) this.castShadows(); progress?.('Nearly there', 0.97);
+    this.waterfalls(map, G); this.glows(map, G); this.vineMesh(map, G); this.pickups(map, G); this.doorsAndPlates(map, G); this.gates(map, G); if (!map.indoor) this.beams(map, G); this.root.add(G); progress?.('Casting shadows', 0.85); await wait(); if (!map.indoor) this.castShadows(); progress?.('Nearly there', 0.97);
   }
 
   chunks(k, lit, G) {
@@ -74,6 +74,8 @@ export class WorldView {
     this.doors = map.doors.map((d) => { const k = new Kit(8); k.mat('brick', 0xb8945f); k.box(0, 0, 0, d.hx, d.hy, 0.22, { bevel: 0.08 }); k.mat('gold', 0xf0b83a, { gloss: 0.9 }); k.blob(0, 0.1, 0.2, 0.6, 0.7, 0.14, { seg: 14, rough: 0 }); k.mat('plain', 0x1a1c1a); for (const e of [-1, 1]) k.blob(e * 0.22, 0.3, 0.32, 0.13, 0.15, 0.06, { seg: 10, rough: 0 }); const m = new THREE.Mesh(kitGeo(k), this.dyn); m.position.set(d.x, d.y, d.z); m.rotation.y = d.yaw; G.add(m); return { m, d, open: 0, to: 0 }; });
     this.plates = (map.plates || []).map((p) => { const k = new Kit(9); k.mat('gold', 0xf0b83a, { gloss: 0.8, em: 0.1 }); k.lathe(0, 0, 0, [[1.3, -0.1], [1.3, 0.06], [1.1, 0.12], [0.001, 0.12]], 26); k.mat('plain', 0x5effc0, { em: 1 }); k.lathe(0, 0, 0, [[0.85, 0.125], [0.7, 0.14], [0.68, 0.125]], 26); const mt = paintMaterial({ dyn: true, tint: new THREE.Vector4(1, 1, 1, 0.3) }), m = new THREE.Mesh(kitGeo(k), mt); m.position.set(p.x, p.y, p.z); G.add(m); return { m, mt, on: 0 }; });
   }
+
+  gates(map, G) { const C = { jungle: [0x1f8a4a, 0x8fd84a, 0xfff2a0], caves: [0x3a2f9a, 0x35c8f0, 0xffb0f0], temple: [0xc4702e, 0xf2c14e, 0xfff3c8], swamp: [0x7a3fa8, 0xf08a5a, 0xd8ff8a] }, sh = new THREE.Shape(); sh.moveTo(-0.92, 0); sh.lineTo(0.92, 0); sh.lineTo(0.92, 1.4); sh.quadraticCurveTo(0.86, 2.1, 0, 2.14); sh.quadraticCurveTo(-0.86, 2.1, -0.92, 1.4); const g = new THREE.ShapeGeometry(sh, 10); for (const p of map.portals) { const m = new THREE.Mesh(g, gateMat(...C[p.to])); m.position.set(p.x, p.y + 0.01, p.z); m.rotation.y = p.yaw; G.add(m); } }
 
   /** Light for a moving thing: rgb glow + sky. */
   ambient(p, v4) { const o = this.probe(p.x, p.y, p.z); v4.set(o[0] * 1.2, o[1] * 1.2, o[2] * 1.2, o[3]); }
