@@ -16,17 +16,27 @@ export const LOBBY_R = 5.2;
 function plan(k, x, y, z, yaw, name, here) {
   const c = Math.cos(yaw), n = Math.sin(yaw), W = (a, b, d) => [x + a * c + d * n, y + b, z - a * n + d * c];
   k.nestInfo = {
-    x, y, z, yaw, r: 5.8, name, boards: { play: W(0, 1.42, -4.35), wardrobe: W(-4.35, 1.42, -0.1), settings: W(4.35, 1.42, -0.1) }, yaws: { play: yaw, wardrobe: yaw + Math.PI / 2, settings: yaw - Math.PI / 2 }, mirror: W(-2.95, 0.5, -3.0),
+    x, y, z, yaw, r: 5.8, name, boards: { play: W(0, 1.42, -4.35), wardrobe: W(-4.35, 1.42, -0.1), settings: W(4.35, 1.42, -0.1) }, yaws: { play: yaw, wardrobe: yaw + Math.PI / 2, settings: yaw - Math.PI / 2 }, mirror: W(-1.95, 0.5, -3.35),
     spawns: [[0, 1.2], [1.1, 1.5], [-1.1, 1.5], [0.6, 2.3], [-0.6, 2.3], [1.8, 0.6], [-1.8, 0.6], [1.6, 2.6], [-1.6, 2.6], [0, 0.2]].map(([a, b]) => W(a, 0.9, b)),
   };
   for (const [a, b] of [[0, 1.5], [0, 4.4], [2, 3], [-2, 3]]) k.perch(...W(a, 0, b));
-  k.portals = []; ALL.filter((m) => m !== here).forEach((m, i) => gate(k, W, yaw, [-0.9, 0.9, 2.36][i], m)); return W;
+  k.portals = []; ALL.filter((m) => m !== here).forEach((m, i) => gate(k, W, yaw, [-0.9, 0.9, 2.36][i], m)); computer(k, W, yaw, here); return W;
 }
 
+/** The room computer: a rattling old terminal, cased in whatever the locals had to hand. */
+function computer(k, W, yaw, here) {
+  const a = -2.42, c = W(Math.sin(a) * 4.55, 0, Math.cos(a) * 4.55), Y = yaw + a + Math.PI, s = Math.sin(Y), q = Math.cos(Y), L = (u, h, f = 0) => [c[0] + u * q + f * s, c[1] + h, c[2] - u * s + f * q], T = k.tint; k.tint = null;
+  const [layer, hex, dark] = { jungle: ['plank', 0xb98550, 0x5f3f26], caves: ['rock', 0x6a78b8, 0x3a3f78], temple: ['brick', 0xd8b880, 0x8a6a44], swamp: ['moss', 0x7fa05a, 0x4a5a3a] }[here], B = (u, h, f, x, y, z, o = {}) => k.box(...L(u, h, f), x, y, z, { yaw: Y, bevel: 0.05, ...o }); k.solid = 'wood';
+  k.mat(layer, dark); B(0, 0.2, 0.05, 0.72, 0.2, 0.36); k.mat(layer, hex); B(0, 0.43, 0.08, 0.8, 0.05, 0.44); B(0, 1.12, -0.2, 0.66, 0.5, 0.26, { bevel: 0.1 }); B(0, 1.08, -0.52, 0.46, 0.36, 0.14, { bevel: 0.09 }); B(0, 0.55, 0.0, 0.3, 0.09, 0.2);
+  k.mat('plain', 0x20242a, { gloss: 0.6 }); B(0, 1.14, 0.052, 0.58, 0.4, 0.02, { bevel: 0.015 }); k.mat(layer, hex); B(0, 0.53, 0.42, 0.72, 0.045, 0.3, { pitch: 0.6, bevel: 0.03 }); k.solid = null;
+  for (const e of [-1, 1]) { k.mat('gold', 0xc9a24a, { gloss: 0.8 }); k.tube(spline([L(e * 0.2, 1.6, -0.22), L(e * 0.42, 1.95, -0.25), L(e * 0.62, 2.3, -0.2)], 6), 0.014, 5); k.mat('plain', e > 0 ? 0xff5a4a : 0x7dff9a, { em: 1.4 }); k.blob(...L(e * 0.62, 2.33, -0.2), 0.045, 0.045, 0.045, { seg: 8, rough: 0 }); }
+  for (const [u, col] of [[0.44, 0x7dff9a], [0.5, 0xffc93c]]) { k.mat('plain', col, { em: 1.2 }); k.blob(...L(u, 0.69, 0.08), 0.018, 0.018, 0.018, { seg: 6, rough: 0 }); } for (let i = 0; i < 4; i++) { k.mat('leaf', mixc(rgb(0x3f8f3a), rgb(0xa8d050), k.rng.next())); k.leaf(L(-0.55 + i * 0.14, 1.6, -0.2 + (i % 2) * 0.12), [q * (i - 1.5) * 0.4, 0.8, -s * (i - 1.5) * 0.4], [0, 1, 0], 0.24, 0.07, { n: 3, sway: 0.2 }); }
+  k.light(...L(0, 1.1, 0.6), 0x7dffb0, 2.6, 0.5); k.nestInfo.computer = { yaw: Y, screen: L(0, 1.14, 0.08), keys: L(0, 0.575, 0.455), pitch: 0.6 - Math.PI / 2 }; k.tint = T;
+}
 const ALL = ['jungle', 'caves', 'temple', 'swamp'];
 /** A doorway to another map, built out of the place it leads to. Walk your hands through it. */
 function gate(k, W, yaw, a, to) {
-  const c = W(Math.sin(a) * 4.72, 0, Math.cos(a) * 4.72), Y = yaw + a + Math.PI, s = Math.sin(Y), q = Math.cos(Y), L = (u, h, f = 0) => [c[0] + u * q + f * s, c[1] + h, c[2] - u * s + f * q], o = k.solid, R = k.rng, np = k.perches.length; k.portals.push({ to, x: c[0], y: c[1], z: c[2], yaw: Y });
+  const c = W(Math.sin(a) * 4.72, 0, Math.cos(a) * 4.72), Y = yaw + a + Math.PI, s = Math.sin(Y), q = Math.cos(Y), L = (u, h, f = 0) => [c[0] + u * q + f * s, c[1] + h, c[2] - u * s + f * q], o = k.solid, R = k.rng, np = k.perches.length; k.portals.push({ to, x: c[0], y: c[1], z: c[2], yaw: Y, sign: to === 'swamp' ? [2.98, 0.2] : [2.52, 0.42] }); // the swamp gate's cap is wide, so its sign stands on top
   if (to === 'jungle') { k.solid = 'wood'; for (const e of [-1, 1]) { k.mat('bark', 0x7a5236); k.tube(spline([L(e * 1.0, -0.2, -0.05), L(e * 0.94, 1.0), L(e * 0.82, 1.85), L(0, 2.22)], 9), [0.17, 0.1], 7, { rough: 0.15 }); k.tube(spline([L(e * 1.08, -0.1, 0.1), L(e * 0.86, 0.9, 0.1), L(e * 1.0, 1.7, 0.05), L(e * 0.3, 2.3, 0.05)], 8), [0.07, 0.04], 5); } k.solid = null; for (let i = 0; i < 26; i++) { const t = (i / 25) * Math.PI, u = Math.cos(t) * 0.98, h = 1.35 + Math.sin(t) * 0.95; k.mat('leaf', mixc(rgb(0x3c9a30), rgb(0xb4e04a), R.next() * 0.8)); k.leaf(L(u, h, 0.05), [u * q + s * 0.5, 0.35, -u * s + q * 0.5], [0, 1, 0], R.range(0.3, 0.45), 0.11, { n: 3, droop: 1, sway: 0.3 }); } for (const e of [-1, 1]) k.flower(...L(e * 1.0, 0, 0.3), 0.9, 0xff5a7a); }
   if (to === 'caves') { k.solid = 'crystal'; const C = [0x5ee6ff, 0x9a7bff, 0xff6ad5]; for (let i = 0; i < 13; i++) { const t = (i / 12) * Math.PI, u = Math.cos(t) * 1.0, h = 1.15 + Math.sin(t) * 1.02, low = i < 2 || i > 10; k.crystal(...L(u, low ? h - 1.0 : h, 0), [u * q, low ? 1.4 : Math.sin(t) * 1.2, -u * s], low ? 1.25 : 0.6 + (i % 3) * 0.14, low ? 0.2 : 0.15, C[i % 3], 0.75); } for (const e of [-1, 1]) k.crystal(...L(e * 1.0, -0.05, 0), [0, 1, 0], 1.6, 0.17, C[1], 0.5); k.solid = null; k.light(...L(0, 1.6, 0.7), 0x5ee6ff, 3.5, 0.6); }
   if (to === 'temple') { k.solid = 'stone'; for (const e of [-1, 1]) for (let i = 0; i < 4; i++) { k.mat('brick', mixc(rgb(0xdcc08c), rgb(0xb0885a), R.next() * 0.6)); k.box(...L(e * 1.02, 0.27 + i * 0.52), 0.21, 0.25, 0.22, { yaw: Y, bevel: 0.04, wear: 0.05 }); } k.mat('brick', 0xdcc08c); k.box(...L(0, 2.24), 1.32, 0.17, 0.26, { yaw: Y, bevel: 0.05 }); k.solid = null; k.mat('gold', 0xf0b83a, { gloss: 0.9, em: 0.2 }); for (const e of [-1, 1]) k.blob(...L(e * 1.02, 2.5), 0.14, 0.14, 0.14, { seg: 9, rough: 0 }); for (const e of [-1, 1]) k.box(...L(e * 1.02, 1.3, 0.23), 0.09, 0.09, 0.015, { yaw: Y, roll: 0.785, bevel: 0.01 }); }
@@ -47,8 +57,8 @@ export function stumpLobby(k, x, y, z, yaw) {
     if (gap(b + 0.13)) k.face([o[1], n[1], n[2], n[5], o[5], o[2]], 0.85); if (gap(a - 0.13)) k.face([n[0], o[0], o[3], o[4], n[4], n[3]], 0.85);
   }
   k.solid = null; k.deck(x, y, z, r + 0.1, { rail: false, hex: 0xc99a62 }); for (let i = 0; i < 3; i++) k.perches.pop();
-  // A peg ladder behind the mirror, up to the rim
-  k.solid = 'wood'; for (const s of [-1]) for (let i = 0; i < 6; i++) { const a = s * (2.35 + (i % 2) * 0.12), p = W(Math.sin(a) * (r - 0.05), 0.55 + i * 0.42, Math.cos(a) * (r - 0.05)), q = W(Math.sin(a) * (r - 0.42), 0.6 + i * 0.42, Math.cos(a) * (r - 0.42)); k.mat('bark', 0x5f3f26); k.tube([p, q], 0.055, 6); }
+  // Pegs either side of the way out, up to the rim
+  k.solid = 'wood'; for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const a = e * (0.68 + (i % 2) * 0.09), P = (d) => W(Math.sin(a) * d, 0.1 + i * 0.45, Math.cos(a) * d); k.mat('bark', 0x5f3f26); k.tube([P(r + 0.8), P(r + 1.2)], 0.055, 6); }
   // A fallen limb across the top, with vines to practise on
   k.mat('bark', 0x74502f); k.tube(spline([W(-6.6, 3.1, 1.9), W(-2.5, 4.5, 2.1), W(2.5, 4.6, 1.9), W(6.6, 3.2, 2.1)], 12), [0.34, 0.26], 9, { rough: 0.12 }); k.solid = null; for (const a of [-1.7, 1.7]) { const p = W(a, 4.35, 2.05); k.vine(p[0], p[1], p[2], 3.1); }
   for (const a of [-4.6, 4.7]) k.crown(...W(a, 4.1, 2), 1.5, { n: 16, solid: false });
@@ -85,13 +95,13 @@ export function sunCourtLobby(k, x, y, z, yaw) {
 
 /** THE SWAMP: a deck on stilts over open water, roofed by three giant caps, with bouncy pads all round. */
 export function toadstoolLobby(k, x, y, z, yaw) {
-  const W = plan(k, x, y, z, yaw, 'Toadstool Landing', 'swamp'), R = k.rng, floor = (p) => k.height(p[0], p[2]) - 0.4; k.deck(x, y, z, 5.9, { rail: true, gap: [yaw, yaw - 2.25], hex: 0xb98a55 }); for (let i = 0; i < 3; i++) k.perches.pop();
+  const W = plan(k, x, y, z, yaw, 'Toadstool Landing', 'swamp'), R = k.rng, floor = (p) => k.height(p[0], p[2]) - 0.4; k.deck(x, y, z, 5.9, { rail: true, gap: [yaw], hex: 0xb98a55 }); for (let i = 0; i < 3; i++) k.perches.pop();
   k.solid = 'wood'; ring(10, (a) => { const p = W(Math.sin(a) * 5.2, -0.1, Math.cos(a) * 5.2); k.mat('bark', 0x5b4632); k.tube([[p[0], floor(p), p[2]], p], 0.17, 7); }); stand(k, W, (p) => { k.mat('bark', 0x6d5a4a); k.tube([[p[0], p[1], p[2]], [p[0], p[1] + 2.75, p[2]]], 0.1, 7); });
   // Roof caps grow up out of the water, outside the rail
   k.solid = null; for (const [a, d, h, r, c] of [[0, -7.6, 4.4, 4.4, 0x8a4be0], [-7.7, 1.6, 3.9, 3.7, 0xe23f6b], [7.7, 1.6, 4.1, 3.9, 0xf0762b]]) { const p = W(a, 0, d), g = floor(p); k.mushroom(p[0], g, p[2], y + h - g, r, c, { lean: 0, glow: 0.08 }); }
-  // Low caps to bounce on and two ways off the deck
+  // Low caps to bounce on and a ramp off the deck
   for (const [a, d, h, r, c] of [[-3.6, 7.2, -0.55, 1.15, 0x23b0b8], [3.6, 7.2, -0.35, 1.25, 0xf2b32e], [6.6, 6.4, 0.6, 1.2, 0xd9409f], [-6.9, 6.2, 0.4, 1.1, 0x8a4be0]]) { const p = W(a, 0, d), g = floor(p); k.mushroom(p[0], g, p[2], y + h - g, r, c, { lean: 0, glow: 0.12 }); }
-  k.solid = 'wood'; for (const b of [0, -2.25]) { const s = Math.sin(b), c = Math.cos(b); for (let i = 0; i < 9; i++) { const d = 6.05 + i * 0.42, p = W(s * d, -0.09 - i * 0.12, c * d); k.mat('plank', mixc(rgb(0xb98a55), rgb(0x7a5230), R.next() * 0.6)); k.box(...p, 0.85, 0.045, 0.2, { yaw: yaw + b, bevel: 0.015 }); if (i % 3 === 1) for (const e of [-1, 1]) { const q = [p[0] + Math.cos(yaw + b) * 0.8 * e, p[1], p[2] - Math.sin(yaw + b) * 0.8 * e]; k.mat('bark', 0x5b4632); k.tube([[q[0], floor(q), q[2]], [q[0], q[1] + 0.12, q[2]]], 0.07, 5); } } k.perch(...W(s * 8.8, -0.9, c * 8.8)); } k.solid = null;
+  k.solid = 'wood'; for (const b of [0]) { const s = Math.sin(b), c = Math.cos(b); for (let i = 0; i < 9; i++) { const d = 6.05 + i * 0.42, p = W(s * d, -0.09 - i * 0.12, c * d); k.mat('plank', mixc(rgb(0xb98a55), rgb(0x7a5230), R.next() * 0.6)); k.box(...p, 0.85, 0.045, 0.2, { yaw: yaw + b, bevel: 0.015 }); if (i % 3 === 1) for (const e of [-1, 1]) { const q = [p[0] + Math.cos(yaw + b) * 0.8 * e, p[1], p[2] - Math.sin(yaw + b) * 0.8 * e]; k.mat('bark', 0x5b4632); k.tube([[q[0], floor(q), q[2]], [q[0], q[1] + 0.12, q[2]]], 0.07, 5); } } k.perch(...W(s * 8.8, -0.9, c * 8.8)); } k.solid = null;
   for (const e of [-1, 1]) { k.lantern(...W(e * 2.4, 2.35, 5.3), 0xffc25a); k.solid = 'wood'; k.mat('bark', 0x5b4632); k.tube([W(e * 2.4, -0.1, 5.5), W(e * 2.4, 2.75, 5.5), W(e * 2.4, 2.72, 5.25)], 0.07, 6); k.solid = null; } k.light(...W(0, 2.6, 0), 0xffd9a0, 9, 0.9); for (const [a, c] of [[-3.8, 0xe23f6b], [3.8, 0xf0762b]]) k.light(...W(a, 2.4, -1.5), c, 6, 0.6); for (const e of [-1, 1]) { const p = W(e * 1.9, 4.1, -3.2); k.vine(p[0], p[1], p[2], 2.6); }
   [0, 3, 7].forEach((n, i) => k.drum(...W([-1.75, 1.75, -2.3][i], 0, [5.2, 5.2, 5.05][i]), 0.24, n, 0x5a9a6a));
 }

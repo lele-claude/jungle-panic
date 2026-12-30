@@ -15,8 +15,9 @@ export class Room {
   }
   static ok(map) { return MAPS.some((m) => m.id === map); }
   /** Returns a reason when the person cannot come in. */
-  join(id, { name, look, map } = {}) {
-    if (this.size >= MAX_PLAYERS) return 'That room is full.'; const at = Room.ok(map) ? map : 'jungle', { sim } = this.zone(at), p = sim.add(id, name, look); if (!p) return 'That room is full.';
+  /** follow: come in where most people are instead of on your own map. */
+  join(id, { name, look, map, follow } = {}) {
+    if (this.size >= MAX_PLAYERS) return 'That room is full.'; if (follow && this.size) map = [...this.zones].sort((a, b) => b[1].sim.humans().length - a[1].sim.humans().length)[0][0]; const at = Room.ok(map) ? map : 'jungle', { sim } = this.zone(at), p = sim.add(id, name, look); if (!p) return 'That room is full.';
     this.people.set(id, { id, name: p.name, map: at, moved: -9 }); this.send(id, 'welcome', { id, room: this.code, ...sim.info() }); this.roster(); return null;
   }
   leave(id) { const p = this.people.get(id); if (!p) return; this.people.delete(id); this.zones.get(p.map).sim.remove(id); this.roster(); }

@@ -12,6 +12,7 @@ for (const { id } of MAPS) {
     // The ground itself stays below the floor everywhere around it
     const h = m.kit.height; if (h) for (let r = 0; r <= 6.2; r += 0.5) for (let a = 0; a < 6.28; a += 0.15) { const p = W(Math.sin(a) * r, 0, Math.cos(a) * r); assert.ok(h(p.x, p.z) < n.y - 0.2, `ground at r=${r}: ${(h(p.x, p.z) - n.y).toFixed(2)}`); }
     // Every board is unobstructed from every spawn point
+    for (const p of [n.computer.screen, n.computer.keys]) for (const q of n.spawns) assert.ok(T.clear({ x: q[0], y: n.y + 1, z: q[2] }, { x: p[0] + Math.sin(n.computer.yaw) * 0.12, y: p[1] + 0.1, z: p[2] + Math.cos(n.computer.yaw) * 0.12 }), 'computer hidden');
     for (const [k, b] of Object.entries(n.boards)) { const f = { x: Math.sin(n.yaws[k]), z: Math.cos(n.yaws[k]) }; for (const e of [-1.45, 0, 1.45]) for (const u of [-0.9, 0, 0.9]) { const p = { x: b[0] + f.x * 0.06 + f.z * e, y: b[1] + u, z: b[2] + f.z * 0.06 - f.x * e }; for (const q of n.spawns) assert.ok(T.clear({ x: q[0], y: n.y + 1, z: q[2] }, p), `${k} board hidden`); } }
     assert.ok(T.clear(W(0, 1, 0), { x: n.mirror[0], y: n.mirror[1] + 0.5, z: n.mirror[2] }));
     // Walk out on your hands

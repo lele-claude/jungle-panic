@@ -1,76 +1,70 @@
 /**
- * All sound is synthesised at load: pats for every surface, whooshes, creatures, water, a kalimba.
- * Voices are HRTF-panned, muffled by scenery, and sent through a reverb that suits the map.
+ * Playing sound without ever starving the audio thread, which is what makes sound crackle and cut out
+ * on headsets and phones:
+ *   - sounds are made in a worker, not on the game's thread
+ *   - one reverb runs at a time, short enough for a headset
+ *   - at most a couple of dozen sounds at once; the quietest is faded out, never chopped
+ *   - full 3D (HRTF) panning is kept for the few sounds that need it, the rest use cheap panning
+ *   - music is booked ahead on the audio clock, so a slow frame or a loading map cannot make it stumble
  */
-const SR = 32000;
-const rnd = () => Math.random() * 2 - 1;
-/** One-pole filters used by the synths. */
-const lp = (d, f) => { const a = 1 - Math.exp((-2 * Math.PI * f) / SR); let y = 0; for (let i = 0; i < d.length; i++) d[i] = y += (d[i] - y) * a; return d; };
-const hp = (d, f) => { const a = 1 - Math.exp((-2 * Math.PI * f) / SR); let y = 0; for (let i = 0; i < d.length; i++) { y += (d[i] - y) * a; d[i] -= y; } return d; };
-const noise = (n) => Float32Array.from({ length: n }, rnd);
-const bp = (n, lo, hi) => hp(lp(noise(n), hi), lo);
-const norm = (d, g = 0.9) => { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m) for (let i = 0; i < d.length; i++) d[i] *= g / m; return d; };
-const make = (sec, f) => { const n = Math.floor(sec * SR), d = new Float32Array(n); f(d, n); return norm(d); };
-const loopFade = (d, k = 0.15) => { const n = Math.floor(k * SR), L = d.length - n, o = new Float32Array(L); for (let i = 0; i < L; i++) o[i] = i < n ? d[i] * (i / n) + d[L + i] * (1 - i / n) : d[i]; return o; };
-const addAt = (d, s, at, g = 1) => { const o = Math.floor(at * SR); for (let i = 0; i < s.length && o + i < d.length; i++) d[o + i] += s[i] * g; };
-const thump = (f0, f1, sec, dec) => make(sec, (d, n) => { let p = 0; for (let i = 0; i < n; i++) { const t = i / SR; p += (f1 + (f0 - f1) * Math.exp(-t * 30)) / SR; d[i] = Math.sin(p * 6.283) * Math.exp(-t * dec); } });
-const ring = (fs, sec, dec) => make(sec, (d, n) => { for (let i = 0; i < n; i++) { const t = i / SR; for (let k = 0; k < fs.length; k++) d[i] += Math.sin(6.283 * fs[k] * t + k) * Math.exp(-t * dec * (1 + k * 0.35)) / (k + 1); } });
-const scrape = (sec, lo, hi, rough) => make(sec, (d, n) => { const a = bp(n, lo, hi); let g = 0; for (let i = 0; i < n; i++) { if (i % 160 === 0) g = Math.random() ** rough; const t = i / n; d[i] = a[i] * g * Math.sin(Math.PI * t); } });
+import SynthWorker from './synthworker.js?worker&inline';
+import { SR, SYNTH, LOOPS } from './synth.js';
 
-
-const pluck = (f, sec, dec, bright = 0.5) => make(sec, (d, n) => { for (let i = 0; i < n; i++) { const t = i / SR; d[i] = (Math.sin(6.283 * f * t) + bright * Math.sin(6.283 * f * 3.01 * t) * Math.exp(-t * dec * 2) + bright * 0.5 * Math.sin(6.283 * f * 5.4 * t) * Math.exp(-t * dec * 5)) * Math.exp(-t * dec) * Math.min(1, t * 400); } });
-const click = (lo, hi, k, sec = 0.05) => bp(Math.floor(SR * sec), lo, hi).map((v, i) => v * Math.exp(-i / k));
-const chirp = (d, at, f0, f1, len, g, trill = 0) => { const o = Math.floor(at * SR), n = Math.floor(len * SR); let p = 0; for (let i = 0; i < n && o + i < d.length; i++) { const t = i / n, f = f0 + (f1 - f0) * t + trill * Math.sin(t * 60); p += f / SR; d[o + i] += Math.sin(p * 6.283) * Math.sin(Math.PI * t) ** 0.7 * g; } };
-const SYNTH = {
-  wood: () => make(0.2, (d) => { addAt(d, thump(310, 165, 0.14, 34), 0, 1); addAt(d, click(500, 3200, 90), 0, 0.45); addAt(d, ring([420, 910], 0.12, 40), 0, 0.3); }),
-  grass: () => make(0.18, (d) => { addAt(d, click(700, 6000, 420, 0.12), 0, 0.7); addAt(d, thump(150, 85, 0.1, 40), 0, 0.7); }),
-  stone: () => make(0.15, (d) => { addAt(d, click(900, 6500, 90), 0, 1); addAt(d, thump(240, 150, 0.08, 55), 0, 0.6); }),
-  crystal: () => ring([1318, 2093, 3322, 4698], 0.9, 7), leaf: () => make(0.24, (d) => { addAt(d, click(1500, 8000, 700, 0.2), 0, 0.8); addAt(d, thump(120, 90, 0.1, 30), 0, 0.5); }),
-  mud: () => make(0.26, (d) => { chirp(d, 0, 190, 420, 0.1, 0.7); chirp(d, 0.05, 520, 170, 0.12, 0.5); addAt(d, click(200, 1500, 500, 0.12), 0, 0.7); }),
-  cap: () => make(0.22, (d) => { chirp(d, 0, 210, 120, 0.16, 1); addAt(d, click(300, 1800, 120), 0, 0.3); }),
-  boing: () => make(0.6, (d, n) => { let p = 0; for (let i = 0; i < n; i++) { const t = i / SR; p += (140 + 330 * Math.min(1, t * 5) + 38 * Math.sin(t * 95) * Math.exp(-t * 4)) / SR; d[i] = (Math.sin(p * 6.283) + 0.35 * Math.sin(p * 12.566)) * Math.exp(-t * 6.5); } }),
-  vine: () => make(0.4, (d) => { addAt(d, click(500, 3500, 1500, 0.35), 0, 0.6); addAt(d, thump(180, 120, 0.2, 18), 0, 0.5); }), whoosh: () => make(0.7, (d, n) => { const a = bp(n, 250, 1800); for (let i = 0; i < n; i++) d[i] = a[i] * Math.sin((i / n) * Math.PI) ** 2; }), wind: () => loopFade(make(4, (d, n) => { const a = bp(n, 180, 1100); for (let i = 0; i < n; i++) d[i] = a[i]; }), 0.5),
-  splash: () => make(0.9, (d, n) => { const a = bp(n, 500, 6500); for (let i = 0; i < n; i++) d[i] = a[i] * Math.exp(-i / 6000) * (0.5 + 0.5 * Math.random()); for (let i = 0; i < 9; i++) chirp(d, 0.1 + Math.random() * 0.5, 400 + Math.random() * 500, 900 + Math.random() * 900, 0.05, 0.25); }),
-  munch: () => make(0.5, (d) => { for (const t of [0, 0.14, 0.27]) { addAt(d, click(900, 5500, 380, 0.09), t, 1); addAt(d, thump(260, 170, 0.06, 50), t, 0.5); } }), power: () => make(1.1, (d) => { [523, 659, 784, 1047, 1319].forEach((f, i) => addAt(d, pluck(f, 0.7, 6), i * 0.07, 0.7)); }), beetle: () => make(0.45, (d) => { addAt(d, pluck(1568, 0.35, 11, 0.3), 0, 0.8); addAt(d, pluck(2349, 0.4, 9, 0.3), 0.07, 1); }),
-  ring: () => make(0.6, (d) => { addAt(d, pluck(880, 0.5, 7), 0, 0.8); addAt(d, pluck(1318, 0.5, 7), 0.06, 0.8); }), tag: () => make(0.55, (d) => { addAt(d, click(400, 3000, 260, 0.1), 0, 1); chirp(d, 0.02, 900, 260, 0.2, 0.9); chirp(d, 0.2, 300, 700, 0.16, 0.7); }), horn: () => make(1.5, (d, n) => { let p = 0; for (let i = 0; i < n; i++) { const t = i / SR; p += (196 + 3 * Math.sin(t * 33)) / SR; d[i] = Math.tanh(((p % 1) - 0.5) * 3.2) * Math.min(1, t * 12) * Math.min(1, (1.5 - t) * 4); } lp(d, 1200); }), tick: () => pluck(660, 0.25, 16), go: () => pluck(1320, 0.6, 6), win: () => make(1.9, (d) => { [523, 659, 784, 659, 784, 1047, 1319].forEach((f, i) => addAt(d, pluck(f, 0.9, 4), i * 0.13, 0.7)); }), press: () => make(0.12, (d) => { addAt(d, thump(420, 300, 0.08, 45), 0, 1); addAt(d, click(900, 5000, 50), 0, 0.5); }), nope: () => make(0.3, (d) => { addAt(d, pluck(220, 0.2, 14), 0, 1); addAt(d, pluck(207, 0.2, 14), 0.1, 1); }), secret: () => make(2.6, (d) => { [392, 494, 587, 740, 988, 1175].forEach((f, i) => addAt(d, pluck(f, 1.6, 2.4), i * 0.12, 0.6)); }), slab: () => make(3.2, (d, n) => { const a = bp(n, 40, 420); for (let i = 0; i < n; i++) { const t = i / SR; d[i] = a[i] * Math.min(1, t * 3) * Math.min(1, (3.2 - t) * 3) * (0.7 + 0.3 * Math.sin(t * 41)); } addAt(d, thump(80, 40, 0.5, 8), 2.6, 0.8); }),
-  drum: () => make(0.9, (d) => { addAt(d, thump(210, 131, 0.8, 7), 0, 1); addAt(d, click(300, 2600, 200), 0, 0.35); }), bell: () => ring([523, 1046.5, 1580, 2637], 2.4, 2), kalimba: () => pluck(523.25, 1.3, 4.2, 0.35), shaker: () => make(0.1, (d) => addAt(d, click(4000, 12000, 700, 0.09), 0, 1)),
-  // Creature voices: squeaks for emotes
-  joy: () => make(0.6, (d) => { chirp(d, 0, 620, 1150, 0.13, 1, 30); chirp(d, 0.15, 760, 1350, 0.13, 1, 30); chirp(d, 0.31, 950, 1500, 0.2, 1, 40); }), wow: () => make(0.6, (d) => chirp(d, 0, 520, 1180, 0.5, 1, 24)), worry: () => make(0.6, (d) => { chirp(d, 0, 900, 640, 0.22, 1, 60); chirp(d, 0.26, 820, 520, 0.28, 1, 60); }), cheeky: () => make(0.6, (d) => { for (let i = 0; i < 4; i++) chirp(d, i * 0.1, 780 + (i % 2) * 180, 980, 0.07, 1); }), sleepy: () => make(1, (d) => chirp(d, 0, 520, 300, 0.9, 1, 12)), fierce: () => make(0.5, (d, n) => { let p = 0; for (let i = 0; i < n; i++) { const t = i / SR; p += (300 + 80 * Math.sin(t * 70)) / SR; d[i] = Math.tanh(((p % 1) - 0.5) * 4) * Math.sin((i / n) * Math.PI); } lp(d, 2400); }),
-  // Beds and distant life
-  jungle: () => loopFade(make(16, (d, n) => { const a = bp(n, 2500, 6500), b = lp(noise(n), 260); for (let i = 0; i < n; i++) { const t = i / SR; d[i] = a[i] * 0.055 * (0.5 + 0.5 * Math.sin(t * 38 * (1 + 0.1 * Math.sin(t * 0.5)))) * (0.6 + 0.4 * Math.sin(t * 0.8)) + b[i] * 0.35; } for (let k = 0; k < 15; k++) { const t = Math.random() * 14, f = 1500 + Math.random() * 2200, g = 0.03 + Math.random() * 0.07; for (let j = 0; j < 2 + Math.random() * 5; j++) chirp(d, t + j * 0.16, f, f * (0.8 + Math.random() * 0.5), 0.1, g, Math.random() * 60); } }), 1),
-  swamp: () => loopFade(make(15, (d, n) => { const a = bp(n, 3200, 5200), b = lp(noise(n), 200); for (let i = 0; i < n; i++) { const t = i / SR; d[i] = a[i] * 0.09 * Math.max(0, Math.sin(t * 27)) * (0.5 + 0.5 * Math.sin(t * 1.1)) + b[i] * 0.35; } for (let k = 0; k < 9; k++) { const t = Math.random() * 13; for (let j = 0; j < 4; j++) chirp(d, t + j * 0.09, 170 + (k % 4) * 60, 130 + (k % 4) * 50, 0.07, 0.22, 25); } }), 1),
-  cave: () => loopFade(make(14, (d, n) => { const b = lp(lp(noise(n), 140), 180); for (let i = 0; i < n; i++) { const t = i / SR; d[i] = b[i] * 3 + 0.018 * Math.sin(6.283 * (196 + Math.sin(t * 0.7)) * t) * (0.5 + 0.5 * Math.sin(t * 0.45)) + 0.014 * Math.sin(6.283 * 293.7 * t) * (0.5 + 0.5 * Math.sin(t * 0.31 + 2)); } for (let k = 0; k < 11; k++) chirp(d, Math.random() * 13, 1400 + Math.random() * 1200, 700, 0.045, 0.16); }), 1),
-  temple: () => loopFade(make(14, (d, n) => { const b = bp(n, 120, 700); for (let i = 0; i < n; i++) { const t = i / SR; d[i] = b[i] * 0.35 * (0.6 + 0.4 * Math.sin(t * 0.6)); } for (let k = 0; k < 8; k++) { const t = Math.random() * 12, f = 1100 + Math.random() * 1300; for (let j = 0; j < 3; j++) chirp(d, t + j * 0.24, f, f * 1.2, 0.16, 0.07, 18); } }), 1),
-  falls: () => loopFade(make(4, (d, n) => { const a = bp(n, 150, 5200), b = lp(noise(n), 420); for (let i = 0; i < n; i++) d[i] = a[i] * 0.5 + b[i] * 1.4; }), 0.6), stream: () => loopFade(make(5, (d, n) => { const a = bp(n, 500, 3000); for (let i = 0; i < n; i++) d[i] = a[i] * 0.4; for (let k = 0; k < 90; k++) chirp(d, Math.random() * 4.8, 420 + Math.random() * 700, 700 + Math.random() * 900, 0.05, 0.13); }), 0.5), bubble: () => loopFade(make(4, (d) => { for (let k = 0; k < 60; k++) chirp(d, Math.random() * 3.9, 140 + Math.random() * 240, 380 + Math.random() * 480, 0.08, 0.5); }), 0.3), fire: () => loopFade(make(4, (d, n) => { const b = bp(n, 90, 600); for (let i = 0; i < n; i++) d[i] = b[i] * 0.5 + (Math.random() < 0.0009 ? rnd() * 2 : 0); lp(d, 5000); }), 0.3), frogs: () => loopFade(make(9, (d) => { for (let k = 0; k < 13; k++) { const t = Math.random() * 8, f = 150 + Math.random() * 200; for (let j = 0; j < 3; j++) chirp(d, t + j * 0.12, f, f * 1.25, 0.09, 0.7, 40); } }), 0.4), drips: () => loopFade(make(7, (d) => { for (let k = 0; k < 13; k++) chirp(d, Math.random() * 6.8, 1700 + Math.random() * 1500, 800, 0.05, 0.6); }), 0.3),
-};
-const SPACES = { jungle: [1.1, 4200, 0.12], swamp: [1.3, 3200, 0.14], cave: [4.2, 3000, 0.75], temple: [1.9, 3400, 0.24], hall: [3.0, 2600, 0.6] };
+const SPACES = { jungle: [0.8, 4200, 0.12], swamp: [0.9, 3200, 0.14], cave: [2.2, 3000, 0.62], temple: [1.3, 3400, 0.24] };
+const FIRST = Object.keys(SYNTH).filter((k) => !LOOPS.has(k)).at(-1); // when this one arrives, every short sound is here
+const MAX = 22, MAX_HRTF = 5, AHEAD = 0.35;
 
 export class Sound {
-  constructor() { this.buf = {}; this.voices = new Set(); this.l = { x: 0, y: 0, z: 0 }; this.volume = 0.9; this.music = true; this.ready = false; this.map = null; }
-  /** Call from a tap, click or VR session start. */
-  async start() {
-    if (this.ctx) { this.ctx.resume(); return; } const c = (this.ctx = new (window.AudioContext || window.webkitAudioContext)()); c.resume(); this.out = c.createGain(); this.out.gain.value = this.volume; const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; this.out.connect(lim).connect(c.destination);
-    this.send = c.createGain(); this.rooms = {}; for (const [k, [sec, damp, g]] of Object.entries(SPACES)) { const v = c.createConvolver(), n = Math.floor(sec * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch), a = 1 - Math.exp((-6.283 * damp) / c.sampleRate); let y = 0; for (let i = 0; i < n; i++) { y += (rnd() - y) * a; d[i] = y * Math.exp((-6 * i) / n); } } v.buffer = b; const G = c.createGain(); G.gain.value = 0; this.send.connect(v).connect(G).connect(this.out); this.rooms[k] = { G, g }; }
-    let i = 0; for (const k in SYNTH) { const d = SYNTH[k](), b = c.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); this.buf[k] = b; if (++i % 5 === 0) await new Promise((r) => setTimeout(r)); } this.ready = true; if (this.map) this.enter(this.map);
-    this.wind = this.flat('wind', 0, true);
-  }
-  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v; }
-  /** Swap ambience for a new map. */
-  enter(map) { this.map = map; if (!this.ready) return; for (const s of this.beds || []) try { s.s.stop(); } catch { /* already ended */ } this.beds = [this.flat(map.amb, 0.34, true)]; for (const e of map.kit.sounds) this.beds.push(this.play(e.k, e, { falls: 1.2, stream: 0.5, bubble: 0.5, fire: 0.6, frogs: 0.5, drips: 0.6 }[e.k] || 0.5, { loop: true, ref: e.k === 'falls' ? 5 : 3, roll: 1.4 })); this.space(map.amb); }
-  space(k) { if (this.kind === k || !this.ready) return; this.kind = k; for (const q in this.rooms) this.rooms[q].G.gain.setTargetAtTime(q === k ? this.rooms[q].g : 0, this.ctx.currentTime, 0.3); }
-  flat(k, gain = 1, loop = false, rate = 1, delay = 0) { if (!this.ready) return null; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf[k]; s.loop = loop; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(this.out); s.start(this.ctx.currentTime + delay); return { s, g }; }
-  play(k, at, gain = 1, { loop = false, rate = 1, ref = 1.3, roll = 1.2, wet = 1, follow = false, delay = 0 } = {}) { if (!this.ready || !this.buf[k]) return null; if (!loop && Math.hypot(at.x - this.l.x, at.y - this.l.y, at.z - this.l.z) > 45) return null; const s = this.ctx.createBufferSource(); s.buffer = this.buf[k]; s.loop = loop; s.playbackRate.value = rate; const v = this.chain(at, gain, ref, roll, wet); v.s = s; v.follow = follow; s.connect(v.f); s.start(this.ctx.currentTime + delay); this.voices.add(v); s.onended = () => { this.voices.delete(v); v.p.disconnect(); }; return v; }
-  chain(at, gain, ref, roll, wet) { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(), p = c.createPanner(), w = c.createGain(); f.type = 'lowpass'; g.gain.value = gain; p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; w.gain.value = wet * 0.7; f.connect(g).connect(p).connect(this.out); p.connect(w).connect(this.send); const v = { f, g, p, w, at }; this.place(v); f.frequency.value = this.muffle(at); return v; }
-  place(v) { const p = v.p, a = v.at; if (p.positionX) { p.positionX.value = a.x; p.positionY.value = a.y; p.positionZ.value = a.z; } else p.setPosition(a.x, a.y, a.z); }
-  muffle(a) { const d = Math.hypot(a.x - this.l.x, a.y - this.l.y, a.z - this.l.z); if (d < 1 || !this.map) return 16000; const e = Math.max(0, 1 - 0.7 / d), l = this.l; return (this.map.tri.ray(l.x, l.y, l.z, l.x + (a.x - l.x) * e, l.y + (a.y - l.y) * e, l.z + (a.z - l.z) * e) === Infinity ? 16000 : 1900) * (d > 25 ? 0.6 : 1); }
+  constructor() { this.buf = {}; this.voices = new Set(); this.l = { x: 0, y: 0, z: 0 }; this.volume = 0.9; this.music = true; this.ready = false; this.map = null; this.lite = false; this.beds = []; this.recent = new Map(); }
 
-  /** Generative kalimba: a pentatonic wander over a two-chord bass, busier when the round is. */
-  tune(dt, heat) {
-    if (!this.music || !this.ready) return; this.beat = (this.beat || 0) - dt; if (this.beat > 0) return; const step = heat > 0.5 ? 0.155 : 0.27; this.beat += step; if (this.beat < -1) this.beat = 0; const n = (this.n = (this.n || 0) + 1), bar = Math.floor(n / 16) % 4, root = { jungle: 0, swamp: -4, cave: -7, temple: 3 }[this.map?.amb] ?? 0, R = (s) => 2 ** ((root + s) / 12), sc = heat > 0.5 ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14], v = 0.05 + heat * 0.04;
-    if (n % 8 === 0) this.flat('kalimba', v * 1.7, false, R([0, -3, 5, -5][bar]) * 0.5); if (Math.random() < (n % 2 ? 0.28 : 0.6)) { this.note = Math.max(0, Math.min(6, (this.note ?? 3) + Math.round((Math.random() - 0.5) * 3.4))); this.flat('kalimba', v * (0.7 + Math.random() * 0.6), false, R(sc[this.note])); } if (heat > 0.5) { if (n % 4 === 0) this.flat('drum', 0.09, false, n % 16 === 0 ? 0.8 : 1.1); this.flat('shaker', n % 2 ? 0.012 : 0.024); }
+  /** Call from a tap, click or VR session start. Resolves once the short sounds exist. */
+  start() {
+    if (this.starting) { this.wake(); return this.starting; } const c = (this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })); c.resume?.();
+    this.out = c.createGain(); this.out.gain.value = this.volume * 0.8; const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.003; lim.release.value = 0.14; this.out.connect(lim).connect(c.destination); // catches peaks only: it must not duck the jungle every time something lands
+    this.send = c.createGain(); this.songs = c.createGain(); this.songs.gain.value = 1; this.songs.connect(this.out);
+    for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => this.wake(), { passive: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+    return (this.starting = new Promise((res) => { const w = new SynthWorker(), t = setTimeout(res, 6000); w.onmessage = ({ data: m }) => { if (m.done) { w.terminate(); return; } const b = c.createBuffer(1, m.d.length, SR); b.copyToChannel(m.d, 0); this.buf[m.k] = b; if (!this.ready && m.k === FIRST) { this.ready = true; if (this.map) this.enter(this.map); clearTimeout(t); res(); } if (m.k === 'wind') this.wind = this.flat('wind', 0, true); this.wanted?.get(m.k)?.(); }; w.onerror = () => { clearTimeout(t); res(); }; }));
   }
+  /** Phones and headsets suspend audio when they feel like it. */
+  wake() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {}); }
+  setVolume(v) { this.volume = v; this.out?.gain.setTargetAtTime(v * 0.8, this.ctx.currentTime, 0.03); }
+
+  /** Cross-fade to a new map's ambience and reverb. Beds still being made join in when they arrive. */
+  enter(map) {
+    this.map = map; if (!this.ready) return; for (const v of this.beds) this.fade(v, 0.8); this.beds = []; this.wanted = new Map(); const bed = (k, f) => { if (this.buf[k]) f(); else this.wanted.set(k, () => { if (this.map === map) f(); }); };
+    bed(map.amb, () => { const v = this.flat(map.amb, 0, true); v.g.gain.linearRampToValueAtTime(0.34, this.ctx.currentTime + 1.5); this.beds.push(v); }); const L = {}; for (const e of map.kit.sounds) (L[e.k] ||= []).push(e); for (const k in L) bed(k, () => { for (const e of L[k]) { const v = this.play(k, e, { falls: 1.2, stream: 0.5, bubble: 0.5, fire: 0.6, frogs: 0.5, drips: 0.6 }[k] || 0.5, { loop: true, ref: k === 'falls' ? 5 : 3, roll: 1.4, bed: true }); if (v) this.beds.push(v); } }); this.space(map.amb);
+  }
+  space(k) {
+    if (this.kind === k) return; this.kind = k; const c = this.ctx, T = c.currentTime, old = this.verb; if (old) { old.G.gain.setTargetAtTime(0, T, 0.15); setTimeout(() => { try { this.send.disconnect(old.v); } catch { /* gone */ } old.v.disconnect(); old.G.disconnect(); }, 1200); }
+    const [len, damp, g] = SPACES[k], sec = this.lite ? Math.min(len, 1.1) : len, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(this.lite ? 1 : 2, n, c.sampleRate); for (let ch = 0; ch < b.numberOfChannels; ch++) { const d = b.getChannelData(ch), a = 1 - Math.exp((-6.283 * damp) / c.sampleRate); let y = 0; for (let i = 0; i < n; i++) { y += (Math.random() * 2 - 1 - y) * a; d[i] = y * Math.exp((-6.5 * i) / n); } } const v = c.createConvolver(), G = c.createGain(); v.buffer = b; G.gain.value = 0; G.gain.setTargetAtTime(g, T, 0.3); this.send.connect(v).connect(G).connect(this.out); this.verb = { v, G };
+  }
+
+  /** Not positioned: menus, music, your own rewards. */
+  flat(k, gain = 1, loop = false, rate = 1, delay = 0, out = this.out) { if (!this.ctx || !this.buf[k]) return null; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf[k]; s.loop = loop; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(out); s.start(this.ctx.currentTime + delay); s.onended = () => g.disconnect(); return { s, g }; }
+  play(k, at, gain = 1, { loop = false, rate = 1, ref = 1.3, roll = 1.2, wet = 1, follow = false, delay = 0, bed = false } = {}) {
+    if (!this.ready || !this.buf[k]) return null; const l = this.l, d = Math.hypot(at.x - l.x, at.y - l.y, at.z - l.z), loud = (gain * ref) / (ref + roll * Math.max(0, d - ref)), now = this.ctx.currentTime;
+    if (!loop) { if (d > 45 || loud < 0.012) return null; const q = this.recent.get(k); if (q !== undefined && now + delay - q < 0.035) return null; this.recent.set(k, now + delay); if (this.voices.size >= MAX) { let low = null; for (const v of this.voices) if (!v.bed && !v.dying && (!low || v.loud < low.loud)) low = v; if (!low || low.loud >= loud) return null; this.fade(low, 0.05); } }
+    const s = this.ctx.createBufferSource(); s.buffer = this.buf[k]; s.loop = loop; s.playbackRate.value = rate; const v = this.chain(at, gain, ref, roll, wet, !loop && d > 0.8 && d < 14 && loud > 0.12); Object.assign(v, { s, follow, loud, bed }); s.connect(v.f); s.start(now + delay); this.voices.add(v); s.onended = () => { this.voices.delete(v); if (v.hrtf) this.hr--; v.p.disconnect(); v.w.disconnect(); }; return v;
+  }
+  /** Let something go quietly. */
+  fade(v, sec) { if (!v || v.dying) return; v.dying = true; const T = this.ctx.currentTime; v.g.gain.cancelScheduledValues(T); v.g.gain.setValueAtTime(v.g.gain.value, T); v.g.gain.linearRampToValueAtTime(0, T + sec); try { v.s?.stop(T + sec + 0.02); } catch { /* already ended */ } }
+  /** Filter, gain, panner and reverb send. People's voices come through here too, always in full 3D. */
+  chain(at, gain, ref, roll, wet, rich = true) { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(), p = c.createPanner(), w = c.createGain(), hrtf = rich && !this.lite && (this.hr || 0) < MAX_HRTF; if (hrtf) this.hr = (this.hr || 0) + 1; f.type = 'lowpass'; g.gain.value = gain; p.panningModel = hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; w.gain.value = wet * 0.7; f.connect(g).connect(p).connect(this.out); p.connect(w).connect(this.send); const v = { f, g, p, w, at, hrtf }; this.place(v); f.frequency.value = this.muffle(at); return v; }
+  place(v) { const p = v.p, a = v.at; if (p.positionX) { p.positionX.value = a.x; p.positionY.value = a.y; p.positionZ.value = a.z; } else p.setPosition(a.x, a.y, a.z); }
+  /** Behind something: softer, never silent, and only what is close enough to be worth asking about. */
+  muffle(a) { const l = this.l, d = Math.hypot(a.x - l.x, a.y - l.y, a.z - l.z); if (d < 1.6 || !this.map) return 16000; if (d > 25) return 5200; const e = Math.max(0, 1 - 0.9 / d); return this.map.tri.ray(l.x, l.y, l.z, l.x + (a.x - l.x) * e, l.y + (a.y - l.y) * e, l.z + (a.z - l.z) * e) === Infinity ? 16000 : 3200; }
+
+  /** Generative kalimba. Notes are booked `AHEAD` seconds early; hold(s) books further, before a map loads. */
+  tune(heat, ahead = AHEAD) {
+    if (!this.music || !this.ready) return; const T = this.ctx.currentTime; if (!this.next || this.next < T - 0.5) this.next = T + 0.1;
+    while (this.next < T + ahead) { const at = Math.max(0, this.next - T), hot = heat > 0.5, n = (this.n = (this.n || 0) + 1), bar = Math.floor(n / 16) % 4, root = { jungle: 0, swamp: -4, cave: -7, temple: 3 }[this.map?.amb] ?? 0, R = (s) => 2 ** ((root + s) / 12), sc = hot ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14], v = 0.05 + heat * 0.04, go = (k, g, r = 1) => this.flat(k, g, false, r, at, this.songs);
+      if (n % 8 === 0) go('kalimba', v * 1.7, R([0, -3, 5, -5][bar]) * 0.5); if (Math.random() < (n % 2 ? 0.28 : 0.6)) { this.note = Math.max(0, Math.min(6, (this.note ?? 3) + Math.round((Math.random() - 0.5) * 3.4))); go('kalimba', v * (0.7 + Math.random() * 0.6), R(sc[this.note])); } if (hot) { if (n % 4 === 0) go('drum', 0.09, n % 16 === 0 ? 0.8 : 1.1); go('shaker', n % 2 ? 0.012 : 0.024); } this.next += hot ? 0.155 : 0.27; }
+  }
+  hold(sec) { this.tune(0, sec); }
+
   update(dt, pos, fwd, up, speed) {
-    if (!this.ready) return; this.l = { x: pos.x, y: pos.y, z: pos.z }; const L = this.ctx.listener, T = this.ctx.currentTime; if (L.positionX) { L.positionX.value = pos.x; L.positionY.value = pos.y; L.positionZ.value = pos.z; L.forwardX.value = fwd.x; L.forwardY.value = fwd.y; L.forwardZ.value = fwd.z; L.upX.value = up.x; L.upY.value = up.y; L.upZ.value = up.z; } else { L.setPosition(pos.x, pos.y, pos.z); L.setOrientation(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z); }
-    this.wind?.g.gain.setTargetAtTime(Math.min(0.5, Math.max(0, speed - 3) * 0.055), T, 0.1); this.tick = (this.tick || 0) + dt; if (this.tick > 0.15) { this.tick = 0; for (const v of this.voices) { if (v.follow) this.place(v); v.f.frequency.setTargetAtTime(this.muffle(v.at), T, 0.08); } }
+    if (!this.ready) return; this.l = { x: pos.x, y: pos.y, z: pos.z }; const L = this.ctx.listener, T = this.ctx.currentTime; if (L.positionX) { const E = T + 0.02, S = (p, v) => { p.linearRampToValueAtTime ? p.linearRampToValueAtTime(v, E) : (p.value = v); }; S(L.positionX, pos.x); S(L.positionY, pos.y); S(L.positionZ, pos.z); S(L.forwardX, fwd.x); S(L.forwardY, fwd.y); S(L.forwardZ, fwd.z); S(L.upX, up.x); S(L.upY, up.y); S(L.upZ, up.z); } else { L.setPosition(pos.x, pos.y, pos.z); L.setOrientation(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z); }
+    this.tick = (this.tick || 0) + dt; if (this.tick < 0.12) { for (const v of this.voices) if (v.follow) this.place(v); return; } this.tick = 0; if (this.ctx.state !== 'running') this.wake(); this.wind?.g.gain.setTargetAtTime(Math.min(0.5, Math.max(0, speed - 3) * 0.055), T, 0.1);
+    let n = 0; for (const v of this.voices) { if (v.follow) this.place(v); if (v.bed || v.follow || n++ < 6) v.f.frequency.setTargetAtTime(this.muffle(v.at), T, 0.12); }
   }
 }

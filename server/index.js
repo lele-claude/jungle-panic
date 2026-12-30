@@ -61,8 +61,8 @@ wss.on('connection', (ws) => {
     if (--budget < 0) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
     if (!room) {
       if (m.t !== 'hello') return; const no = (why) => { send(ws, JSON.stringify({ e: 'refused', d: { why } })); };
-      const code = String(m.room || '').toUpperCase();
-      if (code) { room = rooms.get(code); if (!room) return no(`There is no room called ${code.slice(0, 4)}.`); if (room.room.size >= MAX_PLAYERS) { room = null; return no('That room is full.'); } }
+      const code = String(m.room || '').toUpperCase(); if (code && !/^[A-Z0-9]{3,10}$/.test(code)) return no('Codes are 3 to 10 letters or numbers.');
+      if (code) { room = rooms.get(code); if (!room && m.make) { if (rooms.size >= MAX_ROOMS) return no('The server is full.'); room = new Table(code, false); rooms.set(code, room); } if (!room) return no(`There is no room called ${code}.`); if (room.room.size >= MAX_PLAYERS) { room = null; return no('That room is full.'); } }
       else { if (m.quick) room = [...rooms.values()].filter((r) => r.open && r.room.size < MAX_PLAYERS).sort((a, b) => b.room.size - a.room.size)[0] || null; // quick play fills the busiest open room
         if (!room) { if (rooms.size >= MAX_ROOMS) return no('The server is full.'); room = new Table(newCode(), !!m.quick); rooms.set(room.code, room); } }
       room.clients.set(id, ws); room.room.join(id, m); return;

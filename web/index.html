@@ -20,15 +20,15 @@
     <label for="name">Your name</label><input id="name" maxlength="14" placeholder="Pip">
     <fieldset id="where"><legend>Play on</legend><label><input type="radio" name="dev" id="devvr"><span>Headset</span></label><label><input type="radio" name="dev" id="devscreen" checked><span>Screen</span></label></fieldset>
     <button type="submit" class="go" id="quick">Quick play</button>
-    <div class="row" id="multi"><button type="button" id="host">Private room</button><input id="code" maxlength="4" placeholder="Code" aria-label="Room code" autocapitalize="characters"><button type="button" id="join">Join</button></div>
+    <div class="row" id="multi"><input id="code" maxlength="10" placeholder="Make up a code" aria-label="Private room code" autocapitalize="characters" autocomplete="off"><button type="button" id="join">Private room</button></div>
     <button type="button" id="solo" class="plain">Play solo with bots</button>
     <p id="note" role="status"></p>
   </form>
   <details><summary>How to move</summary>
     <h2>In a headset</h2><p>Put your hands down and push. Push backwards to run, hard to leap, off walls to turn. Hold grip on bark, rock, leaves or vines to hang on, then go hand over hand. Swing on a vine and let go on the way up. Mushrooms bounce, geysers lift, and you can swim.</p>
-    <h2>On a screen</h2><p>Your keys move the same pair of arms. W A S D to run on your knuckles, Space to leap, hold the left mouse button or E to grab where you look, and keep moving to climb. 1 to 6 change your face. H goes home.</p>
+    <h2>On a screen</h2><p>Your keys move the same pair of arms. W A S D to run on your knuckles, Space to leap, hold the left mouse button or E to grab where you look, and keep moving to climb. 1 to 6 change your face. H goes home. Q frees the mouse so you can click the boards.</p>
     <h2>Going places</h2><p>Every lobby has a gate to each of the other maps. Walk through one to go there. Friends in the same room can be on different maps, and the signs show where people are.</p>
-    <h2>Playing online</h2><p>Quick play joins whoever is around, including people you do not know. For friends only, open a private room and give them its code. Your microphone stays off until you turn it on. Players connect to each other directly, so people in your room could see your internet address.</p>
+    <h2>Playing online</h2><p>Quick play joins whoever is around, including people you do not know. For friends only, make up a code, or use the computer in the lobby. Everyone who enters the same code ends up in the same room, so pick one that is hard to guess. Your microphone stays off until you turn it on. Players connect to each other directly, so people in your room could see your internet address.</p>
   </details>
 </main>
 <div id="pause" hidden><h2>Taking a breather</h2><button id="resume" class="go">Back in</button><button id="quit" class="plain">Leave the room</button></div>
