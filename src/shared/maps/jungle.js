@@ -1,13 +1,15 @@
 /** THE JUNGLE: a valley of giant trees, joined by bridges, with a river running down from the falls. */
 import { Kit, fbm, ss, clamp, rgb, mixc, spline } from '../kit.js';
 
+import { pad, stumpLobby } from './lobbies.js';
+
 export function buildJungle() {
   const k = new Kit(4021), r = k.rng, S = 62;
   const river = (z) => 13 * Math.sin(z * 0.055 + 0.6) + 5 * Math.sin(z * 0.13) - 4;
   const height = (x, z) => {
     let h = 2.6 * fbm(x * 0.045 + 3, 0, z * 0.045, 4) + 0.5 * fbm(x * 0.2, 0, z * 0.2, 2) - 0.6; const d = Math.hypot(x, z * 0.98), rim = ss(48, 58, d + 4 * fbm(x * 0.09, 2, z * 0.09, 2)); h += rim * (13 + 6 * fbm(x * 0.07, 4, z * 0.07, 3));
     if (z < 46) { const e = Math.abs(x - river(z)), cut = 1 - ss(2.6, 8.5, e); if (z > -46) h = h * (1 - cut) + (-1.9) * cut; else { const c2 = 1 - ss(2, 5, e); h = h * (1 - c2) + (h - 1.6) * c2; } }
-    const nest = Math.hypot(x - 6, z - 40); h = h * ss(6, 13, nest) + 1.5 * (1 - ss(6, 13, nest)); return h;
+    return pad(h, x, z, 6, 40, 1.15);
   };
   const G = rgb(0x55983c), G2 = rgb(0x92b84c), DIRT = rgb(0xa8763f), ROCK = rgb(0x8d8a7a), SAND = rgb(0xd9bd7c);
   k.terrain(-S, -S, S, S, 1.25, height, (x, z, h, s) => { const n = fbm(x * 0.16, 7, z * 0.16, 3); if (s > 0.42) return ['rock', mixc(ROCK, G, clamp(n - 0.35))]; if (h < -0.75) return ['dirt', mixc(SAND, DIRT, clamp(-h - 0.9))]; const path = 1 - ss(0.02, 0.07, Math.abs(fbm(x * 0.05 + 20, 1, z * 0.05, 2) - 0.5)); return path > 0.5 ? ['dirt', mixc(DIRT, G, 0.25)] : ['grass', mixc(G, G2, ss(0.35, 0.7, n))]; }, (x, z) => { const h = height(x, z), e = Math.abs(height(x + 0.6, z) - height(x - 0.6, z)) + Math.abs(height(x, z + 0.6) - height(x, z - 0.6)); return e > 1.7 ? 'rock' : h < -0.9 ? 'mud' : 'grass'; });
@@ -39,7 +41,7 @@ export function buildJungle() {
   for (const d of [da, da2, db, dc, dd, de]) { k.lantern(d[0] + 3.4, d[1] + 2.1, d[2] + 2.0); k.lantern(d[0] - 3.4, d[1] + 2.1, d[2] - 2.0); k.barrel(d[0] + 2.2, d[1], d[2] - 3.4, 0.9); } [0, 2, 4, 7, 9].forEach((n, i) => k.drum(da2[0] - 1.6 + i * 0.85, da2[1], da2[2] + 3.75 - Math.abs(i - 2) * 0.12, 0.32, n));
   k.secret('Crow’s nest', 0, A.y + 32, -4, 4.5); k.beetle(0, A.y + 33.6, -4);
 
-  k.nest(6, 1.65, 40, Math.PI);
+  stumpLobby(k, 6, 1.65, 40, Math.PI);
   k.rock(5.2, 0.05, 29, 2.1, { sq: 0.42, hex: 0x9a9c88, seg: 14 });
   // Hollow log tunnel
   k.solid = 'wood'; k.mat('bark', 0x74502f); const lz = 14, lx = -9, ly = height(lx, lz) + 0.75; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, b = ((i + 1) / 12) * 6.283, F = (q, R, x) => [x, ly + Math.cos(q) * R, lz + Math.sin(q) * R]; k.mat('bark', 0x74502f); k.face([F(b, 1.05, lx - 4), F(a, 1.05, lx - 4), F(a, 1.05, lx + 4), F(b, 1.05, lx + 4)]); k.mat('plank', 0x8a5f38); k.face([F(a, 0.82, lx - 4), F(b, 0.82, lx - 4), F(b, 0.82, lx + 4), F(a, 0.82, lx + 4)], 0.6); for (const e of [-4, 4]) k.face(e > 0 ? [F(a, 0.82, lx + e), F(b, 0.82, lx + e), F(b, 1.05, lx + e), F(a, 1.05, lx + e)] : [F(b, 0.82, lx + e), F(a, 0.82, lx + e), F(a, 1.05, lx + e), F(b, 1.05, lx + e)]); } k.solid = null; k.beetle(lx, ly - 0.5, lz);
@@ -51,7 +53,7 @@ export function buildJungle() {
   for (let i = 0; i < 26; i++) { const a = r.range(0, 6.283), d = r.range(8, 46), x = Math.sin(a) * d, z = Math.cos(a) * d; if (!far(x, z, 3)) continue; k.rock(x, height(x, z) + 0.15, z, r.range(0.5, 2)); }
   for (const [x, z] of [[-14, 30], [40, 6], [-41, -8], [12, -22]]) { for (let i = 0; i < 3; i++) k.mushroom(x + Math.sin(i * 2.1) * 2, height(x + Math.sin(i * 2.1) * 2, z + Math.cos(i * 2.1) * 2), z + Math.cos(i * 2.1) * 2, r.range(0.7, 1.9), r.range(0.9, 1.5), r.pick([0xe8463c, 0xf07a2e, 0xd63d6e])); }
   k.backdrop(53, 61, 78, [0x2a7f3a, 0x3c9a34, 0x1f6f46]);
-  k.undergrowth({ area: { x0: -50, z0: -44, x1: 50, z1: 50 }, broad: 0x2f8f4e, flowers: [0xff5a7a, 0xff8a3c, 0xffd23c, 0xe45cff, 0xffffff] }, 0.46, (x, z, h) => h < -0.6 || h > 8 || Math.hypot(x - 6, z - 40) < 6.3);
+  k.undergrowth({ area: { x0: -50, z0: -44, x1: 50, z1: 50 }, broad: 0x2f8f4e, flowers: [0xff5a7a, 0xff8a3c, 0xffd23c, 0xe45cff, 0xffffff] }, 0.46, (x, z, h) => h < -0.6 || h > 8 || Math.hypot(x - 6, z - 40) < 7.4);
   k.totem(-3, height(-3, 24), 24, 1.5, 0.3); k.totem(14, height(14, 7), 7, 1.1, 2.4); k.totem(-38, height(-38, 24), 24, 2, 1.9);
 
   k.fruit(da[0], da[1] + 0.7, da[2] + 5.2, 'swing'); k.fruit(dc[0] - 3.5, dc[1] + 0.7, dc[2] + 3, 'zip'); k.fruit(de[0] + 1, de[1] + 0.7, de[2] + 4, 'glide'); k.fruit(-13, height(-13, 31) + 2.4, 31, 'spring'); k.fruit(-9, ly - 0.35, lz + 0.01, 'zip'); k.fruit(river(12), 0.0, 12, 'swing'); k.fruit(da2[0], da2[1] + 0.7, da2[2] - 4, 'glide'); k.fruit(38, height(38, 8) + 1, 8, 'spring');

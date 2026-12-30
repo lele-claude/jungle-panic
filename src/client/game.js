@@ -39,7 +39,7 @@ export class Game {
   }
   quality() { const q = this.set.quality, lo = q === 'low'; setLite(lo); this.view.lite = lo; this.view.detailR = lo ? 22 : q === 'medium' ? 40 : 70; this.r.xr.setFoveation(q === 'high' ? 0.2 : 1); if (!this.r.xr.isPresenting) { this.r.setPixelRatio(Math.min(devicePixelRatio, q === 'high' ? 2 : lo ? 1 : 1.5)); this.resize(); } }
   resize() { this.r.setSize(innerWidth, innerHeight, false); this.cam.aspect = innerWidth / innerHeight; this.cam.fov = innerWidth < innerHeight ? 92 : 80; this.cam.updateProjectionMatrix(); }
-  placeBoards() { const n = this.map.nest; for (const k in this.boards) { const m = this.boards[k].mesh, p = n.boards[k]; m.position.set(p[0], p[1] + 0.02, p[2]); m.rotation.y = n.yaws[k]; m.scale.setScalar(1.3); m.updateMatrixWorld(); } const c = Math.cos(n.yaw), s = Math.sin(n.yaw), w = (a, b, d) => V(n.x + a * c + d * s, n.y + b, n.z - a * s + d * c); this.mirrorAt = w(-2.9, 0.5, -3.1); this.mirrorYaw = n.yaw + Math.PI + 0.75; }
+  placeBoards() { const n = this.map.nest; for (const k in this.boards) { const m = this.boards[k].mesh, p = n.boards[k]; m.position.set(p[0], p[1] + 0.02, p[2]); m.rotation.y = n.yaws[k]; m.scale.setScalar(1.3); m.updateMatrixWorld(); } this.mirrorAt = V(...n.mirror); this.mirrorYaw = n.yaw + Math.PI + 0.75; }
 
   // ------------------------------------------------------------ joining
   async begin({ name, mode, code, vr }) {
