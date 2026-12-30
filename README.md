@@ -18,6 +18,11 @@ npm start
 
 Open http://localhost:8080. Other computers and headsets need **https** for VR and voice: put the server behind any https host or tunnel, or set `TLS_CERT` and `TLS_KEY` to PEM files. `npm run dev` gives live reload on port 5173 and forwards multiplayer to a server on 8080. `npm test` runs the tests.
 
+## Put it online
+
+- **Solo and headset play, free:** `.github/workflows/pages.yml` builds the game to GitHub Pages on every push to `main`. In the repository, set Settings > Pages > Source to **GitHub Actions** once.
+- **Online rooms and voice too:** [deploy to Render](https://render.com/deploy?repo=https://github.com/lele-claude/jungle-panic). `render.yaml` holds the settings. Any other host that runs Node.js with WebSockets works as well.
+
 ## Controls
 
 | | Headset | Screen |
