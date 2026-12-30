@@ -1,9 +1,17 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-// `npm run build` makes the site the server hosts. `vite build --mode single` makes one self-contained page.
-export default defineConfig(({ mode }) => ({
-  base: './',
-  plugins: mode === 'single' ? [viteSingleFile()] : [],
-  build: { outDir: mode === 'single' ? 'dist-single' : 'dist', assetsInlineLimit: mode === 'single' ? 1e8 : 4096, chunkSizeWarningLimit: 2000 },
-  server: { host: true, proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } } },
-}));
+
+// default  dist/          the site server/index.js hosts, with online rooms
+// pages    index.html     the finished one-file game at the top of the repo, which GitHub Pages publishes
+// single   dist-single/   one self-contained page for previews (no headset option)
+const at = (p) => fileURLToPath(new URL(p, import.meta.url));
+export default defineConfig(({ mode }) => {
+  const one = mode === 'single' || mode === 'pages';
+  return {
+    root: at('web'), base: './', publicDir: false,
+    plugins: one ? [viteSingleFile()] : [],
+    build: { outDir: at(mode === 'pages' ? '.' : mode === 'single' ? 'dist-single' : 'dist'), emptyOutDir: mode !== 'pages', assetsInlineLimit: one ? 1e8 : 4096, chunkSizeWarningLimit: 2000 },
+    server: { host: true, fs: { allow: [at('.')] }, proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } } },
+  };
+});

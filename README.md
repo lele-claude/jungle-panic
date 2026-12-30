@@ -20,7 +20,7 @@ Open http://localhost:8080. Other computers and headsets need **https** for VR a
 
 ## Put it online
 
-- **Solo and headset play, free:** `.github/workflows/pages.yml` builds the game to GitHub Pages on every push to `main`. In the repository, set Settings > Pages > Source to **GitHub Actions** once.
+- **Solo and headset play, free:** GitHub Pages publishes the `index.html` at the top of this repository: https://lele-claude.github.io/jungle-panic/. That file is generated. Edit `web/index.html` and `src/`, then run `npm run build:pages` and commit the result to update the site.
 - **Online rooms and voice too:** [deploy to Render](https://render.com/deploy?repo=https://github.com/lele-claude/jungle-panic). `render.yaml` holds the settings. Any other host that runs Node.js with WebSockets works as well.
 
 ## Controls

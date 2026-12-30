@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jungle Panic</title>
+<meta name="claude:search" content="Jungle Panic is a bright, stylised 3D multiplayer game where small leaf-eared creatures run, climb and swing using only their arms. It has four maps (jungle, crystal caves, lost temple, swamp), tag, infection, hide and seek, parkour and free roam, with ability fruit and a wardrobe. It plays with mouse, keys or touch here, and in VR from the hosted build. Similar in genre to arm-movement VR tag games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5c4a">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../src/client/ui/menu.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas><div id="dot" hidden></div>
+<div id="touch" aria-hidden="true"><div class="ring"><div class="nub"></div></div><button data-k="KeyE" class="big">Grab</button><button data-k="Space">Leap</button><button data-k="Emote">Face</button><button data-k="KeyH">Nest</button></div>
+<main id="menu">
+  <h1>Jungle Panic</h1><p class="lead">You are small, the trees are enormous, and your arms are the only way to get anywhere.</p>
+  <section id="loading"><div class="bar"><i id="fill"></i></div><p id="stage">Waking up</p></section>
+  <form id="play" hidden autocomplete="off">
+    <label for="name">Your name</label><input id="name" maxlength="14" placeholder="Pip">
+    <fieldset id="where"><legend>Play on</legend><label><input type="radio" name="dev" id="devvr"><span>Headset</span></label><label><input type="radio" name="dev" id="devscreen" checked><span>Screen</span></label></fieldset>
+    <button type="submit" class="go" id="quick">Quick play</button>
+    <div class="row" id="multi"><button type="button" id="host">Private room</button><input id="code" maxlength="4" placeholder="Code" aria-label="Room code" autocapitalize="characters"><button type="button" id="join">Join</button></div>
+    <button type="button" id="solo" class="plain">Play solo with bots</button>
+    <p id="note" role="status"></p>
+  </form>
+  <details><summary>How to move</summary>
+    <h2>In a headset</h2><p>Put your hands down and push. Push backwards to run, hard to leap, off walls to turn. Hold grip on bark, rock, leaves or vines to hang on, then go hand over hand. Swing on a vine and let go on the way up. Mushrooms bounce, geysers lift, and you can swim.</p>
+    <h2>On a screen</h2><p>Your keys move the same pair of arms. W A S D to run on your knuckles, Space to leap, hold the left mouse button or E to grab where you look, and keep moving to climb. 1 to 6 change your face. H goes home.</p>
+  </details>
+</main>
+<div id="pause" hidden><h2>Taking a breather</h2><button id="resume" class="go">Back in</button><button id="quit" class="plain">Leave the room</button></div>
+<script type="module" src="../src/client/main.js"></script>
+</body>
+</html>
